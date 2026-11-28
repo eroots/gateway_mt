@@ -64,7 +64,7 @@ Tested method (Python 3.10 or newer):
    ```
 
    To install a particular release instead, add its tag, e.g.
-   `pip install git+https://github.com/eroots/gateway_mt.git@v0.20.0`.
+   `pip install git+https://github.com/eroots/gateway_mt.git@v0.20.1`.
 
 If you are also using pyMT, install gateway_mt in its own environment: both
 packages install commands with the same names.

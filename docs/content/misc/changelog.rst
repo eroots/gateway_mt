@@ -1,7 +1,7 @@
 Change Log
 ==========
 
-* Unreleased
+* 28/11/26 (version 0.20.1)
 
   * :ref:`Map Viewer`: plan-view pseudosections are drawn in the map's coordinate system again (UTM, lat/long and Lambert were interpolated in local coordinates, so the grid didn't line up with the stations).
 
