@@ -1,6 +1,12 @@
 Change Log
 ==========
 
+* Unreleased
+
+  * :ref:`Map Viewer`: plan-view pseudosections are drawn in the map's coordinate system again (UTM, lat/long and Lambert were interpolated in local coordinates, so the grid didn't line up with the stations).
+
+  * gplot.MapView.draw no longer fails in UTM, lat/long or Lambert coordinates when no stations are highlighted.
+
 * 30/10/26 (version 0.20.0)
 
   * pyMT is now gateway_mt, in a new repository (https://github.com/eroots/gateway_mt). Requires Python 3.10 or newer.

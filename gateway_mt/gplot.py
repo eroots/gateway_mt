@@ -1437,6 +1437,9 @@ class MapView(object):
         else:
             if not inquire_only:
                 self.coordinate_system = coordinate_system
+        if sites is not None and len(sites) == 0:
+            # RawData.get_locs reads an empty list as "all sites"
+            return np.zeros((0, 2))
         if coordinate_system == 'local':
             azi = self.site_data['data'].azimuth
             check_azi = self.site_data['data'].check_azi()
@@ -2537,10 +2540,9 @@ class MapView(object):
             good_idx = vals < self.induction_cutoff
         else:
             good_idx = abs(vals) < 1e10
-        loc_idx = [ii for ii, site in enumerate(data.site_names) if site in use_sites]
-        # Replace this with data.locations in case the 'data', 'response', and 'raw' have different site orders
-        # use_locations = self.site_locations['all'][loc_idx, :]
-        use_locations = data.locations[loc_idx, :]
+        # Looked up by name (the data, response and raw data may list the sites in different
+        # orders), in the same coordinate system and units as the station markers.
+        use_locations = self.get_locations(sites=use_sites)
         loc_x, loc_y = use_locations[good_idx, 1], use_locations[good_idx, 0]
         loc_z = np.zeros(loc_x.shape)
         points = np.transpose(np.array((loc_x, loc_y, loc_z)))

@@ -127,6 +127,25 @@ def test_map_view_draws_layers_from_settings(dataset):
     assert with_bars['patches'] > 30
 
 
+@pytest.mark.parametrize('coordinate_system', ['local', 'utm', 'latlong', 'lambert'])
+def test_map_view_pseudosection_lies_under_the_stations(fresh_dataset, coordinate_system):
+    # The interpolated grid has to use the same coordinate system and units as the station markers
+    view = gplot.MapView()
+    view.load_dataset(fresh_dataset, spatial_units='km')
+    view.coordinate_system = coordinate_system
+    view.set_locations()
+    view.draw(gplot.MapSettings(period_idx=PERIOD_IDX, pseudosection=['data'], n_interp=30, interpolant='linear'))
+    grid = view.window['axes'][0].collections[0]
+    grid_xy = np.concatenate([path.vertices for path in grid.get_paths()])
+    stations = view.site_locations['all']
+    # Only the filled cells are drawn, so compare the centre and size rather than the exact edges
+    for axis in (0, 1):  # grid_xy is (easting, northing), stations are (northing, easting)
+        lo, hi = stations[:, 1 - axis].min(), stations[:, 1 - axis].max()
+        g_lo, g_hi = grid_xy[:, axis].min(), grid_xy[:, axis].max()
+        assert abs((g_lo + g_hi) / 2 - (lo + hi) / 2) < 0.25 * (hi - lo)
+        assert 0.5 < (g_hi - g_lo) / (hi - lo) < 2
+
+
 def test_map_view_plan_view_replaces_the_pseudosection(dataset):
     view = gplot.MapView()
     view.load_dataset(dataset)
