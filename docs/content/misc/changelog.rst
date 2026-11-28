@@ -5,6 +5,8 @@ Change Log
 
   * :ref:`Map Viewer`: plan-view pseudosections are drawn in the map's coordinate system again (UTM, lat/long and Lambert were interpolated in local coordinates, so the grid didn't line up with the stations).
 
+  * Datasets with only a list file: switching to kilometres divided the station positions by 1000 twice, because the inversion data shared its location records with the raw data. The data now gets its own copy.
+
   * gplot.MapView.draw no longer fails in UTM, lat/long or Lambert coordinates when no stations are highlighted.
 
 * 30/10/26 (version 0.20.0)

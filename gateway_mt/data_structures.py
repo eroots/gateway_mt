@@ -3442,7 +3442,9 @@ class Site(object):
             components = [comp for comp in components if comp not in invalid_component]
         tol = resolve_tolerance(tol, lTol, hTol)
         name = self.name
-        locations = self.locations
+        # A copy: shared with this site, the locations would be rescaled once per owner
+        # when the units change (and overwritten by Data.set_locs)
+        locations = dict(self.locations)
         data = {comp: [] for comp in components}
         errors = {comp: [] for comp in components}
         errmap = {comp: [] for comp in components}
@@ -3485,8 +3487,10 @@ class Site(object):
             errmap.update({comp: np.array(em)})
             flags.update({comp: np.array(f)})
         periods = np.array(periods)
-        return Site(data=data, errors=errors, errmap=errmap, periods=periods,
+        site = Site(data=data, errors=errors, errmap=errmap, periods=periods,
                     locations=locations, azimuth=azimuth, name=name, flags=flags)
+        site._spatial_units = self._spatial_units  # the units its locations are in
+        return site
 
     def detect_outliers(self, outlier_map=10):
         """Flag points that differ strongly from their period neighbours.

@@ -71,6 +71,20 @@ def test_data_locations_are_centred_on_the_survey(dataset):
     assert np.ptp(locs[:, 0]) == pytest.approx(21e3, rel=0.1)   # 5 rows of stations, 5 km apart
 
 
+def test_list_only_dataset_switches_units_once():
+    # Data made from the raw data must not share the raw sites' locations, or km divides them twice
+    with quiet():
+        ds = DS.Dataset(listfile=synthetic('edis', 'synthetic.lst'))
+    site = ds.data.site_names[0]
+    raw_x = ds.raw_data.sites[site].locations['X']
+    ds.spatial_units = 'km'
+    assert ds.raw_data.sites[site].locations['X'] == pytest.approx(raw_x / 1000)
+    assert ds.data.sites[site].locations['X'] == pytest.approx(raw_x / 1000)
+    ds.spatial_units = 'm'
+    assert ds.raw_data.sites[site].locations['X'] == pytest.approx(raw_x)
+    assert ds.data.sites[site].locations['X'] == pytest.approx(raw_x)
+
+
 def test_rotating_a_dataset_is_reversible(fresh_dataset):
     original = deepcopy({n: s.data for n, s in fresh_dataset.data.sites.items()})
     fresh_dataset.rotate_sites(azi=30)
