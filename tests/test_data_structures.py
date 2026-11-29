@@ -131,7 +131,7 @@ def _nearest_raw_errors(dataset, site_name, comp):
 
 def test_reset_to_raw_errors_raises_them_to_the_floor(fresh_dataset):
     data = fresh_dataset.data
-    data.error_floors['Off-Diagonal Impedance'] = 0.05
+    data.error_floors['Off-Diagonal Impedance'] = 0.03          # about the size of the raw errors
     site = data.sites['SYN002']
     site.errmap['ZXYR'][:] = 5                                     # a multiplier to be reset
     site.used_error['ZXYR'][3] = site.REMOVE_FLAG                  # a flagged point to keep
@@ -151,6 +151,18 @@ def test_reset_to_raw_errors_raises_them_to_the_floor(fresh_dataset):
     data.apply_error_floor()
     floor = site.calculate_error_floor(components=['ZXYR'])['ZXYR']
     np.testing.assert_allclose(site.used_error['ZXYR'][keep], np.maximum(floor, raw_errors)[keep])
+
+
+def test_reset_to_raw_errors_uses_the_datas_floors(fresh_dataset):
+    data = fresh_dataset.data
+    site = data.sites['SYN002']
+    site.error_floors['Tipper'] = 1e-6                  # a site's own floor, which must not be used
+    data.error_floors['Tipper'] = 0.05
+    fresh_dataset.reset_to_raw_errors()
+    floor = site.calculate_error_floor(error_floor=data.error_floors, components=['TZXR'])['TZXR']
+    raw_errors = _nearest_raw_errors(fresh_dataset, 'SYN002', 'TZXR')
+    assert np.any(raw_errors < floor)
+    np.testing.assert_allclose(site.used_error['TZXR'], np.maximum(floor, raw_errors))
 
 
 def test_reset_to_raw_errors_without_the_floor(fresh_dataset):

@@ -232,7 +232,8 @@ class Dataset(object):
         For every site and component the raw data has errors for, the base
         ``errors`` become the raw error at the nearest raw period, the error
         multipliers (``errmap``) are reset to 1, and ``used_error`` becomes
-        ``max(error floor, raw error)``. Points flagged for removal stay
+        ``max(error floor, raw error)``, with the floors in
+        ``data.error_floors``. Points flagged for removal stay
         flagged. Since the raw errors become the base errors, later changes
         to the error floors (:meth:`Data.apply_error_floor`) apply on top of
         them.
@@ -277,7 +278,10 @@ class Dataset(object):
             if not components:
                 continue
             nearest = [np.argmin(abs(raw_site.periods - p)) for p in site.periods]
-            floors = site.calculate_error_floor(components=components) if use_error_floor else {}
+            # The data's floors (Data Plot's floor table), as Data.apply_error_floor uses; a
+            # site's own error_floors start from different defaults
+            floors = (site.calculate_error_floor(error_floor=self.data.error_floors, components=components)
+                      if use_error_floor else {})
             for comp in components:
                 flagged = site.used_error[comp] == site.REMOVE_FLAG
                 errors = np.array(raw_site.errors[comp][nearest], dtype=float)

@@ -540,7 +540,25 @@ def test_data_plot_use_raw_errors(data_plot, monkeypatch):
     raw = data_plot.dataset.raw_data.sites['SYN002']
     raw_errors = np.array([raw.errors['ZXYR'][np.argmin(abs(raw.periods - p))] for p in site.periods])
     assert np.all(site.used_error['ZXYR'] >= raw_errors)
-    assert messages == ['No raw errors for TZXI, TZXR, TZYI, TZYR at SYN030: errors left as they were.']
+    assert messages == []                          # SYN030 has no tipper, but that needs no popup
+
+
+def test_data_plot_use_raw_errors_is_repeatable(data_plot):
+    # Use Raw Errors takes the floor from the floor table, so changing the floor and changing it
+    # back, then using the raw errors again, gives the same errors (sites have floors of their own)
+    data = data_plot.dataset.data
+    table = data_plot.errorFloorTable
+    row = [table.verticalHeaderItem(r).text() for r in range(table.rowCount())].index('Tipper')
+    used = lambda: {(n, c): s.used_error[c].copy() for n, s in data.sites.items() for c in s.components}
+    with quiet():
+        data_plot.rawErrors.click()
+        first = used()
+        original = table.item(row, 0).text()
+        table.item(row, 0).setText('0.2')
+        table.item(row, 0).setText(original)
+        data_plot.rawErrors.click()
+    for key, errors in used().items():
+        np.testing.assert_allclose(errors, first[key], err_msg=str(key))
 
 
 def test_data_plot_use_raw_errors_needs_raw_data(no_dialogs):

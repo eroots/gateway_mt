@@ -326,7 +326,7 @@ The result of this process is that data that is already nearly smoothly varying 
 
 The 'Reset to Error Floor' button simply resets all errors to the error floor. Floor values are given for each set of components in the table to the right of the 'Error Manipulations' groupbox.
 
-The 'Use Raw Errors' button resets all errors to those of the raw data (from the nearest raw period), raised to the error floor wherever they are smaller, and resets the `Error Multipliers`_ to 1. Data flagged for removal stays flagged. The raw errors become the base errors, so later changes to the floor values are applied on top of them. The button needs a :ref:`List File` in the dataset, and the data and raw data must be rotated to the same azimuth. Components the raw data has no errors for (e.g., phase tensor, or tipper at a station without it) are left as they were, and listed in a message.
+The 'Use Raw Errors' button resets all errors to those of the raw data (from the nearest raw period), raised to the error floor wherever they are smaller, and resets the `Error Multipliers`_ to 1. Data flagged for removal stays flagged. The raw errors become the base errors, so later changes to the floor values are applied on top of them. The button needs a :ref:`List File` in the dataset, and the data and raw data must be rotated to the same azimuth. Components the raw data has no errors for (e.g., phase tensor, or tipper at a station without it) are left as they were.
 Note that resetting the multipliers also removes the larger errors given to dummy data; 'Reset Dummy Errors' (see `Dummy Data`_) puts them back.
 
 The 'Phase Tensor Settings' box recalculates the phase tensor errors ('Calculate PT Errors') by Monte Carlo, using the given number of realizations.
