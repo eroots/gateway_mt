@@ -527,6 +527,30 @@ def test_data_plot_error_tree_edits(data_plot, keys, text, n_sites, n_periods, n
         assert data.sites[name].used_error[comp][ii] == pytest.approx(old_error / 2)
 
 
+def test_data_plot_use_raw_errors(data_plot, monkeypatch):
+    from PyQt5 import QtWidgets
+    messages = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, 'information', staticmethod(lambda *a, **k: messages.append(a[2])))
+    assert data_plot.rawErrors.isEnabled() and data_plot.rawErrors.toolTip()
+    site = data_plot.dataset.data.sites['SYN002']
+    site.errmap['ZXYR'][:] = 5
+    with quiet():
+        data_plot.rawErrors.click()
+    np.testing.assert_array_equal(site.errmap['ZXYR'], 1)
+    raw = data_plot.dataset.raw_data.sites['SYN002']
+    raw_errors = np.array([raw.errors['ZXYR'][np.argmin(abs(raw.periods - p))] for p in site.periods])
+    assert np.all(site.used_error['ZXYR'] >= raw_errors)
+    assert messages == ['No raw errors for TZXI, TZXR, TZYI, TZYR at SYN030: errors left as they were.']
+
+
+def test_data_plot_use_raw_errors_needs_raw_data(no_dialogs):
+    import gateway_mt.DataGUI.data_plot as dp
+    with quiet():
+        window = dp.DataMain({'synthetic': {'data': synthetic('synthetic_modem.dat')}})
+    assert not window.rawErrors.isEnabled()
+    window.close()
+
+
 def test_data_plot_error_tree_rejects_zero(data_plot):
     data = data_plot.dataset.data
     before = data.sites['SYN002'].used_error[data.components[0]].copy()

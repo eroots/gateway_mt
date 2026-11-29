@@ -989,6 +989,16 @@
               </property>
              </widget>
             </item>
+            <item row="9" column="2">
+             <widget class="QPushButton" name="rawErrors">
+              <property name="toolTip">
+               <string>Reset errors to the raw data errors, raised to the assigned floor values where they are smaller. Error multipliers are reset to 1</string>
+              </property>
+              <property name="text">
+               <string>Use Raw Errors</string>
+              </property>
+             </widget>
+            </item>
             <item row="8" column="2">
              <layout class="QHBoxLayout" name="horizontalLayout_2">
               <item>

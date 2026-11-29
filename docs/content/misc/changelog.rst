@@ -1,6 +1,10 @@
 Change Log
 ==========
 
+* Unreleased
+
+  * :ref:`Data Plot`: a 'Use Raw Errors' button (Error Manipulations tab) resets the errors to the raw data errors, raised to the error floor where they are smaller, with the error multipliers reset to 1 (Dataset.reset_to_raw_errors).
+
 * 28/11/26 (version 0.20.1)
 
   * :ref:`Map Viewer`: plan-view pseudosections are drawn in the map's coordinate system again (UTM, lat/long and Lambert were interpolated in local coordinates, so the grid didn't line up with the stations).

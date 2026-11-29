@@ -227,16 +227,67 @@ class Dataset(object):
             return self.response.site_names
 
     def reset_to_raw_errors(self, use_error_floor=True):
-        """Set each used error back to ``max(error floor, nearest raw-data error)``."""
-        for site in self.data.site_names:
-            error_floors = self.data.sites[site].calculate_error_floor()
-            for comp in self.data.components:
-                for ii, p in enumerate(self.data.periods):
-                    if self.data.sites[site].used_error[comp][ii] != self.data.REMOVE_FLAG:
-                        ind = np.argmin(abs(self.raw_data.sites[site].periods - p))
-                        e = np.max((error_floors[comp][ii],
-                                    self.raw_data.sites[site].errors[comp][ind]))
-                        self.data.sites[site].used_error[comp][ii] = e
+        """Reset the data errors to the raw data errors, raised to the error floor.
+
+        For every site and component the raw data has errors for, the base
+        ``errors`` become the raw error at the nearest raw period, the error
+        multipliers (``errmap``) are reset to 1, and ``used_error`` becomes
+        ``max(error floor, raw error)``. Points flagged for removal stay
+        flagged. Since the raw errors become the base errors, later changes
+        to the error floors (:meth:`Data.apply_error_floor`) apply on top of
+        them.
+
+        Parameters
+        ----------
+        use_error_floor : bool, optional
+            If False, use the raw errors as they are, without the floor.
+
+        Returns
+        -------
+        skipped_sites : list of str
+            Data sites with no raw data, left as they were.
+        skipped_components : dict
+            ``{site: [components]}`` for the data components a site's raw
+            data has no errors for (e.g. phase tensor or apparent
+            resistivity / phase, or tipper at a site without it), left as
+            they were. Sites with nothing skipped are not included.
+
+        Raises
+        ------
+        ValueError
+            If there is no raw data, or the data and raw data are rotated to
+            different azimuths (the raw errors would be for the wrong axes).
+        """
+        if not self.raw_data.sites:
+            raise ValueError('There is no raw data to take the errors from.')
+        azimuth_difference = (float(self.data.azimuth or 0) - float(self.raw_data.azimuth or 0)) % 360
+        if min(azimuth_difference, 360 - azimuth_difference) > 1e-6:
+            raise ValueError('The data and raw data are rotated to different azimuths '
+                             '({} and {} degrees).'.format(self.data.azimuth, self.raw_data.azimuth))
+        skipped_sites, skipped_components = [], {}
+        for site_name in self.data.site_names:
+            if site_name not in self.raw_data.sites:
+                skipped_sites.append(site_name)
+                continue
+            site = self.data.sites[site_name]
+            raw_site = self.raw_data.sites[site_name]
+            components = [comp for comp in site.components if comp in raw_site.errors]
+            if len(components) < len(site.components):
+                skipped_components[site_name] = sorted(set(site.components) - set(components))
+            if not components:
+                continue
+            nearest = [np.argmin(abs(raw_site.periods - p)) for p in site.periods]
+            floors = site.calculate_error_floor(components=components) if use_error_floor else {}
+            for comp in components:
+                flagged = site.used_error[comp] == site.REMOVE_FLAG
+                errors = np.array(raw_site.errors[comp][nearest], dtype=float)
+                site.errors[comp] = deepcopy(errors)
+                site.errmap[comp] = np.ones(errors.shape)
+                # fmax: a missing (NaN) raw error falls back to the floor
+                used = np.fmax(floors[comp], errors) if use_error_floor else errors
+                used[flagged] = site.REMOVE_FLAG
+                site.used_error[comp] = used
+        return skipped_sites, skipped_components
 
     @utils.enforce_input(sites=list, periods=list, components=list, hTol=float, lTol=float, tol=float)
     def get_data_from_raw(self, lTol=None, hTol=None, sites=None, periods=None, components=None, tol=None):

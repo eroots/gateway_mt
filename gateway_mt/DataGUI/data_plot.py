@@ -1432,6 +1432,8 @@ class DataMain(QMainWindow, Ui_MainWindow):
         # self.noErrRadio.toggled.connect(self.dummy_update_dpm)
         self.refreshErrorTree.clicked.connect(self.update_error_tree)
         self.resetErrors.clicked.connect(self.reset_errors)
+        self.rawErrors.clicked.connect(self.use_raw_errors)
+        self.rawErrors.setEnabled(bool(self.dataset.raw_data.sites))
         self.showMap.clicked.connect(self.show_map)
         self.sortSites.addItems(['Default', 'West-East',
                                  'South-North', 'Clustering', 'Selection'])
@@ -1617,6 +1619,31 @@ class DataMain(QMainWindow, Ui_MainWindow):
         self.dataset.data.reset_errors()
         self.update_error_tree()
         self.update_dpm()
+
+    def use_raw_errors(self):
+        """Reset every error to the raw data error, raised to the error
+        floor, with the error multipliers reset to 1
+        (:meth:`~gateway_mt.data_structures.Dataset.reset_to_raw_errors`),
+        and rebuild the tree / plot. Sites or components without raw
+        errors are left as they were, and listed in a message."""
+        try:
+            skipped_sites, skipped_components = self.dataset.reset_to_raw_errors()
+        except ValueError as e:
+            QtWidgets.QMessageBox.warning(self, 'Use Raw Errors', str(e))
+            return
+        self.update_error_tree()
+        self.update_dpm()
+        notes = []
+        if skipped_sites:
+            notes.append('No raw data for {}: errors left as they were.'.format(', '.join(skipped_sites)))
+        by_components = {}
+        for site, components in skipped_components.items():
+            by_components.setdefault(tuple(components), []).append(site)
+        for components, sites in by_components.items():
+            where = 'any site' if len(sites) == len(self.dataset.data.site_names) else ', '.join(sites)
+            notes.append('No raw errors for {} at {}: errors left as they were.'.format(', '.join(components), where))
+        if notes:
+            QtWidgets.QMessageBox.information(self, 'Use Raw Errors', '\n'.join(notes))
 
     def error_floor_changed(self, row, column):
         """Error-floor table edit: parse the new value (restore the old

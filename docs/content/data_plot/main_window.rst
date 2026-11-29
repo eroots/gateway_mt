@@ -312,7 +312,7 @@ Error Manipulations
     :scale: 50 %
 
 The Error Manipulations tab allows for more broad-stroke error setting compared to the `Error Multipliers`_ tab.
-Within the Error Manipulations box are 3 buttons.
+Within the Error Manipulations box are 4 buttons.
 The 'Refresh Error Multipliers' button forces the `Error Multipliers`_ tree to reset. It may be needed if the stations / periods have changed, but does nothing to the data itself.
 
 The 'Regulate Errors' button automatically sets errors for the entire dataset in the following manner.
@@ -325,6 +325,9 @@ The distance between the data points and the smooth curve is then calculated, an
 The result of this process is that data that is already nearly smoothly varying have relatively low errors, while outliers jittery data will have higher error.
 
 The 'Reset to Error Floor' button simply resets all errors to the error floor. Floor values are given for each set of components in the table to the right of the 'Error Manipulations' groupbox.
+
+The 'Use Raw Errors' button resets all errors to those of the raw data (from the nearest raw period), raised to the error floor wherever they are smaller, and resets the `Error Multipliers`_ to 1. Data flagged for removal stays flagged. The raw errors become the base errors, so later changes to the floor values are applied on top of them. The button needs a :ref:`List File` in the dataset, and the data and raw data must be rotated to the same azimuth. Components the raw data has no errors for (e.g., phase tensor, or tipper at a station without it) are left as they were, and listed in a message.
+Note that resetting the multipliers also removes the larger errors given to dummy data; 'Reset Dummy Errors' (see `Dummy Data`_) puts them back.
 
 The 'Phase Tensor Settings' box recalculates the phase tensor errors ('Calculate PT Errors') by Monte Carlo, using the given number of realizations.
 

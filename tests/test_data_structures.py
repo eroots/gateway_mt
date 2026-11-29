@@ -124,6 +124,57 @@ def test_dataset_keeps_removed_sites_to_restore(fresh_dataset):
     assert list(fresh_dataset.removed_sites) == ['SYN011']
 
 
+def _nearest_raw_errors(dataset, site_name, comp):
+    raw = dataset.raw_data.sites[site_name]
+    return np.array([raw.errors[comp][np.argmin(abs(raw.periods - p))] for p in dataset.data.periods])
+
+
+def test_reset_to_raw_errors_raises_them_to_the_floor(fresh_dataset):
+    data = fresh_dataset.data
+    data.error_floors['Off-Diagonal Impedance'] = 0.05
+    site = data.sites['SYN002']
+    site.errmap['ZXYR'][:] = 5                                     # a multiplier to be reset
+    site.used_error['ZXYR'][3] = site.REMOVE_FLAG                  # a flagged point to keep
+    skipped_sites, skipped_components = fresh_dataset.reset_to_raw_errors()
+    assert skipped_sites == []
+    assert skipped_components == {'SYN030': ['TZXI', 'TZXR', 'TZYI', 'TZYR']}   # the station without tipper
+    raw_errors = _nearest_raw_errors(fresh_dataset, 'SYN002', 'ZXYR')
+    floor = site.calculate_error_floor(components=['ZXYR'])['ZXYR']
+    keep = np.arange(len(raw_errors)) != 3
+    assert np.any(raw_errors[keep] > floor[keep]) and np.any(raw_errors[keep] < floor[keep])  # both cases occur
+    np.testing.assert_allclose(site.used_error['ZXYR'][keep], np.maximum(floor, raw_errors)[keep])
+    assert site.used_error['ZXYR'][3] == site.REMOVE_FLAG
+    np.testing.assert_array_equal(site.errmap['ZXYR'], 1)
+    np.testing.assert_allclose(site.errors['ZXYR'], raw_errors)
+    # The raw errors are now the base errors, so a new floor applies on top of them
+    data.error_floors['Off-Diagonal Impedance'] = 0.2
+    data.apply_error_floor()
+    floor = site.calculate_error_floor(components=['ZXYR'])['ZXYR']
+    np.testing.assert_allclose(site.used_error['ZXYR'][keep], np.maximum(floor, raw_errors)[keep])
+
+
+def test_reset_to_raw_errors_without_the_floor(fresh_dataset):
+    fresh_dataset.reset_to_raw_errors(use_error_floor=False)
+    for comp in ('ZXYI', 'TZXR'):
+        np.testing.assert_allclose(fresh_dataset.data.sites['SYN010'].used_error[comp],
+                                   _nearest_raw_errors(fresh_dataset, 'SYN010', comp))
+
+
+def test_reset_to_raw_errors_leaves_what_has_no_raw_errors(fresh_dataset):
+    data = fresh_dataset.data
+    before = data.sites['SYN005'].used_error['ZXYR'].copy()
+    del fresh_dataset.raw_data.sites['SYN005']
+    skipped_sites, _ = fresh_dataset.reset_to_raw_errors()
+    assert skipped_sites == ['SYN005']
+    np.testing.assert_array_equal(data.sites['SYN005'].used_error['ZXYR'], before)
+
+
+def test_reset_to_raw_errors_needs_matching_rotations(fresh_dataset):
+    fresh_dataset.data.rotate_sites(30)
+    with pytest.raises(ValueError, match='azimuth'):
+        fresh_dataset.reset_to_raw_errors()
+
+
 def test_dataset_adds_a_period_from_the_raw_data(fresh_dataset):
     data = fresh_dataset.data
     raw_periods = fresh_dataset.raw_data.sites['SYN001'].periods
