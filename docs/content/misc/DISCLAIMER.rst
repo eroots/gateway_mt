@@ -36,7 +36,7 @@ Data Plot GUI
 
 * Blank items in the :ref:`Data Component Table` are selectable. However, this results in the first available component being plotted instead, and so should not break the GUI.
 
-* The RMS misfits as shown in the :ref:`Misfit Table` may differ slightly from what logged by ModEM as gateway_mt always applies an error floor to any data read in. ModEM does not explicitly use (or store) an applied error floor, and so the hard-coded error floors of gateway_mt (see :ref:`Error Floors`) may differ from those used in the inversion. As a result, if you used a lower error floor than those coded into gateway_mt, the misfits shown in this table will be lower.
+* WSINV3DMT data files hold the errors before the error floor, so they are read with gateway_mt's default floors (see :ref:`Error Floors`). If those differ from the floors used in the inversion, the RMS misfits shown in the :ref:`Misfit Table` will differ from the inversion's.
 
 Model Viewer GUI
 ----------------

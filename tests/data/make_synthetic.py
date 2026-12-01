@@ -231,6 +231,7 @@ def main():
 
     # Inversion-format data files, built with gateway_mt itself from the EDIs
     ds = DS.Dataset(listfile=list_file, datpath=EDI_DIR)
+    ds.data.error_floors['Tipper'] = 0.02    # the size of the tipper errors, so the floor keeps them
     ds.get_data_from_raw(periods=list(PERIODS[DATA_PERIOD_IDX]))
     ds.reset_dummy_periods()      # flag data periods outside a site's recorded band
     data = ds.data

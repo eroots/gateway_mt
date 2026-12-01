@@ -5,6 +5,14 @@ Change Log
 
   * :ref:`Data Plot`: a 'Use Raw Errors' button (Error Manipulations tab) resets the errors to the raw data errors, raised to the error floor where they are smaller, with the error multipliers reset to 1 (Dataset.reset_to_raw_errors).
 
+  * Error floors: data read from a file starts with the floors its errors were set with (Data.estimate_error_floors), shown in :ref:`Data Plot`'s floor table, and keeps its errors as they are. Formats other than ModEM (e.g., GoFEM) were raised to 3% impedance floors on reading. WSINV3DMT files, which hold the errors before the floor, keep the default floors.
+
+  * Error floors: the stations' default tipper floor is now 0.03, the same as the floor table's (it was 0.000003, effectively none; data_structures.DEFAULT_ERROR_FLOORS holds both). Data built from the raw data (a project with only a list file) and periods added from it are floored with the floor table's values; their tipper errors were left unfloored until the table was edited.
+
+  * :ref:`Data Plot`: the floor table shows the floors of the dataset selected (it kept showing the first dataset's).
+
+  * The tipper error floor is the larger of the floor value and that percentage of the component's size; negative components larger than 1 only got the flat value.
+
 * 28/11/26 (version 0.20.1)
 
   * :ref:`Map Viewer`: plan-view pseudosections are drawn in the map's coordinate system again (UTM, lat/long and Lambert were interpolated in local coordinates, so the grid didn't line up with the stations).

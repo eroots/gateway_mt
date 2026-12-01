@@ -24,13 +24,15 @@ Error Floors
 ------------
 
 Error floors may be set in a Data object by setting the corresponding value in the error_floors attribute.
-Data.error_floors initialized as::
+Data.error_floors (and each Site's own error_floors) start from the defaults in data_structures.DEFAULT_ERROR_FLOORS::
 
-	Data.error_floors = {'Off-Diagonal Impedance': 0.03,
-	                     'Diagonal Impedance': 0.03,
-	                     'Tipper': 0.03,
-	                     'Rho': 0.03,
-	                     'Phase': 0.02}
+	DEFAULT_ERROR_FLOORS = {'Off-Diagonal Impedance': 0.03,
+	                        'Diagonal Impedance': 0.03,
+	                        'Tipper': 0.03,
+	                        'Rho': 0.03,
+	                        'Phase': 0.02}
+
+Data read from a file instead starts from the floors its errors were set with (see Data.estimate_error_floors), other than WSINV3DMT files, which hold the errors before the floor.
 
 The corresponding entries may be modified as any dictionary and then accesing the apply_error_floor method. For instance, to change the error floor of the ZXY and ZYX components to 7.5%, use::
 

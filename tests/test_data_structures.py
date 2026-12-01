@@ -1,4 +1,5 @@
 """The core data structures: Dataset, Data, RawData, Model."""
+import shutil
 from copy import deepcopy
 
 import numpy as np
@@ -122,6 +123,84 @@ def test_dataset_keeps_removed_sites_to_restore(fresh_dataset):
     assert fresh_dataset.data.NS == fresh_dataset.raw_data.NS == fresh_dataset.response.NS == 29
     assert fresh_dataset.data.sites['SYN010'] is site
     assert list(fresh_dataset.removed_sites) == ['SYN011']
+
+
+# --------------------------------------------------------------------------- #
+# Error floors
+# --------------------------------------------------------------------------- #
+def test_data_and_sites_start_from_the_same_floors():
+    assert DS.Data().error_floors == DS.DEFAULT_ERROR_FLOORS
+    with quiet():
+        raw = DS.RawData(listfile=synthetic('edis', 'synthetic.lst'))
+    assert raw.sites['SYN001'].error_floors == DS.DEFAULT_ERROR_FLOORS
+
+
+def test_list_only_data_uses_the_datas_floors():
+    with quiet():
+        ds = DS.Dataset(listfile=synthetic('edis', 'synthetic.lst'))
+    assert ds.data.error_floors == DS.DEFAULT_ERROR_FLOORS
+    site = ds.data.sites['SYN001']
+    assert site.error_floors == ds.data.error_floors
+    # The raw tipper errors are 0.02, below the default tipper floor
+    floor = DS.DEFAULT_ERROR_FLOORS['Tipper']
+    used = site.used_error['TZXR'][site.used_error['TZXR'] != site.REMOVE_FLAG]
+    assert used.size and np.allclose(used, floor)
+
+
+def test_error_floors_are_read_from_the_data_file(dataset):
+    """The synthetic file's impedance errors were floored at 3%; its tipper errors are 0.02."""
+    expected = dict(DS.DEFAULT_ERROR_FLOORS, **{'Off-Diagonal Impedance': 0.03,
+                                                'Diagonal Impedance': 0.03,
+                                                'Tipper': 0.02})
+    assert dataset.data.error_floors == expected
+    assert dataset.data.sites['SYN001'].error_floors == expected
+
+
+@pytest.mark.parametrize('fmt, ext', [('modem', '.dat'), ('gofem', '.gdat')])
+def test_error_floors_survive_a_write_and_read(fresh_dataset, tmp_path, fmt, ext):
+    data = fresh_dataset.data
+    data.error_floors.update({'Off-Diagonal Impedance': 0.05, 'Diagonal Impedance': 0.2, 'Tipper': 0.07})
+    data.apply_error_floor()
+    out = str(tmp_path / ('floors' + ext))
+    if fmt == 'gofem':                                   # GoFEM station positions live in a receiver file
+        shutil.copy(synthetic('receivers_projected.csv'), tmp_path)
+    with quiet():
+        data.write(outfile=out, file_format=fmt)
+        back = DS.Data(datafile=out, file_format=fmt)
+    assert back.error_floors == data.error_floors
+    for site in back.sites.values():                     # and they leave the file's errors as they are
+        for comp in back.components:
+            used = site.used_error[comp] != site.REMOVE_FLAG
+            np.testing.assert_allclose(site.used_error[comp][used],
+                                       (site.errors[comp] * site.errmap[comp])[used], rtol=1e-4)
+
+
+@pytest.mark.parametrize('value, expected', [(0.03, (0.03, True)),
+                                             (0.0299995, (0.03, True)),     # as written to a file
+                                             (0.1000004, (0.1, True)),
+                                             (0.0437, (0.04, False)),       # no whole percent: round down
+                                             (0.004, (0.0, False))])
+def test_deduced_floors_round_to_whole_percents(value, expected):
+    assert DS._round_error_floor(value) == expected
+
+
+def test_tipper_floor_is_flat_or_a_percentage_of_its_size(fresh_dataset):
+    # max(floor, floor * |value|): the percentage only counts for components larger than 1, of either sign
+    site = fresh_dataset.data.sites['SYN001']
+    site.data['TZXR'][:3] = [0.5, 1.5, -1.5]
+    floor = site.calculate_error_floor(error_floor=0.03, components=['TZXR'])['TZXR']
+    np.testing.assert_allclose(floor[:3], [0.03, 0.045, 0.045])
+
+
+def test_added_periods_use_the_datas_floors(fresh_dataset):
+    data = fresh_dataset.data
+    data.error_floors['Tipper'] = 0.07                   # set, but not applied yet
+    raw_periods = fresh_dataset.raw_data.sites['SYN001'].periods
+    period = next(p for p in raw_periods if np.min(np.abs(data.periods - p) / p) > 0.2)
+    with quiet():
+        fresh_dataset.add_period(period)
+    site = data.sites['SYN001']
+    assert site.used_error['TZXR'][np.argmin(abs(site.periods - period))] == pytest.approx(0.07)
 
 
 def _nearest_raw_errors(dataset, site_name, comp):

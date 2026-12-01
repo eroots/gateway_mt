@@ -7,6 +7,7 @@ synthetic response is checked against the analytic values it was built from.
 import importlib.util
 import os
 import shutil
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -128,8 +129,26 @@ def test_data_write_read_round_trip(tmp_path, modem_data, fmt, ext, needs_list):
     with quiet():
         modem_data.write(outfile=out, file_format=fmt)
     back = _read(out, listfile=LIST if needs_list else '', file_format=fmt)
-    assert_same_data(modem_data, back, rtol=1e-5)
+    if fmt == 'wsinv3dmt':
+        assert back.error_floors == DS.DEFAULT_ERROR_FLOORS
+        assert_same_data(_with_default_floors(modem_data), back, rtol=1e-5)
+    else:
+        assert back.error_floors == modem_data.error_floors
+        assert_same_data(modem_data, back, rtol=1e-5)
     np.testing.assert_allclose(back.locations, modem_data.locations, atol=0.01)
+
+
+def _with_default_floors(data):
+    """``data`` with the default error floors applied, as a WSINV3DMT file is read.
+
+    WSINV3DMT files hold the errors before the floor, so they are read with
+    the default floors (the synthetic tipper errors, 0.02, are below the
+    default tipper floor).
+    """
+    data = deepcopy(data)
+    for site in data.sites.values():
+        site.apply_error_floor(error_floors=DS.DEFAULT_ERROR_FLOORS)
+    return data
 
 
 @pytest.fixture
@@ -176,13 +195,15 @@ def test_wsinv3dmt_file_agrees_with_modem(modem_data):
     WSINV3DMT keeps an error map (multipliers such as the x10 applied to
     outliers) next to the errors, and the reader applies it. ModEM files
     store only final errors, and the synthetic data was written without
-    applying its map, so errors are compared where the map is 1.
+    applying its map, so errors are compared where the map is 1. The
+    WSINV3DMT file is read with the default floors.
     """
     ws = _read(synthetic('synthetic_ws.data'), listfile=LIST, file_format='wsinv3dmt')
     assert list(ws.site_names) == list(modem_data.site_names)
+    expected = _with_default_floors(modem_data)
     n_mapped = 0
     for name in ws.site_names:
-        a, b = modem_data.sites[name], ws.sites[name]
+        a, b = expected.sites[name], ws.sites[name]
         for comp in ws.components:
             used = a.used_error[comp] != a.REMOVE_FLAG
             np.testing.assert_allclose(b.data[comp][used], a.data[comp][used], rtol=1e-5, atol=1e-10)

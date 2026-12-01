@@ -68,6 +68,36 @@ from copy import deepcopy
 #: Module-level flag; when True, several methods print rotation/adjustment traces.
 DEBUG = False
 
+#: The starting error floors of a :class:`Data` (Data Plot's floor table) and of every
+#: :class:`Site`, relative to the data (see :meth:`Site.calculate_error_floor`). The phase
+#: floor is in degrees / 100 (0.02 is 2 degrees).
+DEFAULT_ERROR_FLOORS = {'Off-Diagonal Impedance': 0.03,
+                        'Diagonal Impedance': 0.03,
+                        'Tipper': 0.03,
+                        'Rho': 0.03,
+                        'Phase': 0.02}
+
+
+def _round_error_floor(value, step=0.01, tol=1e-3):
+    """Round an error floor deduced from data errors to a whole percent.
+
+    Floors are usually set as whole percents (0.02, 0.03, 0.05, ...). A
+    value within ``tol`` (relative) of one is taken to be that floor, which
+    allows for the precision the errors were written with. Anything else is
+    rounded down, to the largest whole-percent floor that leaves every error
+    as it is.
+
+    Returns
+    -------
+    floor : float
+    whole : bool
+        Whether ``value`` was a whole percent (rather than rounded down).
+    """
+    nearest = round(value / step) * step
+    if nearest > 0 and abs(value - nearest) <= tol * nearest:
+        return round(float(nearest), 10), True
+    return round(float(np.floor(value / step) * step), 10), False
+
 
 def resolve_tolerance(tol, low=None, high=None, default=0.1):
     """The period-matching tolerance to use.
@@ -279,7 +309,7 @@ class Dataset(object):
                 continue
             nearest = [np.argmin(abs(raw_site.periods - p)) for p in site.periods]
             # The data's floors (Data Plot's floor table), as Data.apply_error_floor uses; a
-            # site's own error_floors start from different defaults
+            # site's own error_floors may differ from them
             floors = (site.calculate_error_floor(error_floor=self.data.error_floors, components=components)
                       if use_error_floor else {})
             for comp in components:
@@ -298,8 +328,9 @@ class Dataset(object):
         """(Re)build ``self.data`` from ``self.raw_data``.
 
         Resamples the raw sites onto a common axis (:meth:`RawData.get_data`),
-        runs outlier detection, sets locations/azimuth and auto-detects the
-        inversion type.
+        runs outlier detection, sets locations/azimuth, auto-detects the
+        inversion type and applies the data's error floors
+        (:attr:`Data.error_floors`).
 
         Parameters
         ----------
@@ -314,6 +345,9 @@ class Dataset(object):
                                                  components=components, lTol=lTol,
                                                  hTol=hTol, tol=tol)
         self.data.site_names = [site for site in self.raw_data.site_names]
+        # The data's floors (Data Plot's floor table). Before the outlier detection, which
+        # only raises the error multipliers, as it always has.
+        self.data.apply_error_floor()
         for site in self.data.sites.keys():
             self.data.sites[site].detect_outliers(self.data.OUTLIER_MAP)
         self.data._runErrors = []
@@ -870,8 +904,12 @@ class Data(object):
     origin : tuple or None
     UTM_zone : str or None
     error_floors : dict
-        Relative error floors per data group, applied by
-        :meth:`apply_error_floor`.
+        Relative error floors per data group (Data Plot's floor table),
+        applied by :meth:`apply_error_floor`. They start from
+        :data:`DEFAULT_ERROR_FLOORS`, or, for data read from a file, from the
+        floors its errors were set with (:meth:`estimate_error_floors`).
+        WSINV3DMT files hold the errors before the floor, so they keep the
+        defaults.
     """
     ACCEPTED_COMPONENTS = ('ZXXR', 'ZXXI',
                            'ZXYR', 'ZXYI',
@@ -937,11 +975,7 @@ class Data(object):
         self.UTM_zone = None
         self._spatial_units = 'm'
         self.dimensionality = '3d'
-        self.error_floors = {'Off-Diagonal Impedance': 0.03,
-                             'Diagonal Impedance': 0.03,
-                             'Tipper': 0.03,
-                             'Rho': 0.03,
-                             'Phase': 0.02}
+        self.error_floors = dict(DEFAULT_ERROR_FLOORS)
         self._spatial_units = 'm'
         if not file_format or (file_format.lower() in [val.lower() for val in Data.IMPLEMENTED_FORMATS.keys()]):
             self.file_format = file_format
@@ -1049,6 +1083,18 @@ class Data(object):
             #     self.site_names = [site for site in self.sites.keys()]
             self.periods = self.sites[self.site_names[0]].periods
             self.azimuth = self.sites[self.site_names[0]].azimuth
+            # Start from the floors the file's errors were set with. Sites floored their
+            # errors with the defaults when created (other than ModEM's, which are used as
+            # they are); these floors leave the file's errors as they are. WSINV3DMT files
+            # hold the errors before the floor, so those keep the defaults.
+            file_format = str(self.file_format).lower()
+            if file_format != 'wsinv3dmt':
+                self.error_floors = self.estimate_error_floors()
+                for site in self.sites.values():
+                    if file_format == 'modem':
+                        site.error_floors.update(self.error_floors)
+                    else:
+                        site.apply_error_floor(error_floors=self.error_floors)
         else:
             self.sites = {}
         if invType:
@@ -1219,6 +1265,49 @@ class Data(object):
         """Apply :attr:`error_floors` to every site (:meth:`Site.apply_error_floor`)."""
         for site in self.site_names:
             self.sites[site].apply_error_floor(error_floors=self.error_floors)
+
+    def estimate_error_floors(self):
+        """Deduce the error floors the data's errors were set with.
+
+        For each group in :attr:`error_floors`, this finds the largest floor
+        that leaves every error as it is: the smallest error relative to its
+        floor (see :meth:`Site.calculate_error_floor`), over all sites,
+        periods and components, leaving out points flagged for removal.
+        Floors are usually set as whole percents, so a value within 0.1% of
+        one is taken to be that floor; anything else is rounded down to a
+        whole percent (0 if below 1%).
+
+        The diagonal impedance floor can't usually be told apart, because the
+        off-diagonal floor sets the diagonal errors too. Unless the diagonal
+        errors point to a whole-percent floor of their own, it is taken to be
+        the off-diagonal floor, or lower if the diagonal errors are smaller
+        than that would give. Groups the data has no errors for keep their
+        :data:`DEFAULT_ERROR_FLOORS`.
+
+        Returns
+        -------
+        dict
+            ``{group: floor}``, with the keys of :attr:`error_floors`.
+
+        Examples
+        --------
+        >>> data = Data(datafile='inversion.dat')       # doctest: +SKIP
+        >>> data.estimate_error_floors()                 # doctest: +SKIP
+        {'Off-Diagonal Impedance': 0.05, 'Diagonal Impedance': 0.05,
+         'Tipper': 0.03, 'Rho': 0.03, 'Phase': 0.02}
+        """
+        ratios = {}
+        for site in self.sites.values():
+            for group, ratio in site._error_floor_ratios().items():
+                ratios[group] = min(ratios.get(group, np.inf), ratio)
+        floors = dict(DEFAULT_ERROR_FLOORS)
+        whole = {}
+        for group, ratio in ratios.items():
+            floors[group], whole[group] = _round_error_floor(ratio)
+        if 'Diagonal Impedance' in ratios and not whole['Diagonal Impedance']:
+            floors['Diagonal Impedance'] = min(floors['Diagonal Impedance'],
+                                               floors['Off-Diagonal Impedance'])
+        return floors
 
     def print_lowest_errors(self, components=None):
         """Print which site has the smallest relative actual/used error."""
@@ -1542,6 +1631,7 @@ class Data(object):
             existing site (see :meth:`Site.add_periods`).
         """
         for site in self.sites.values():
+            site.error_floors.update(self.error_floors)     # floor the new periods with the table's floors
             self.sites[site.name].add_periods(site=sites[site.name])
         self.periods = self.sites[self.site_names[0]].periods
 
@@ -2643,6 +2733,10 @@ class Site(object):
         Integer error-map multipliers and sentinels; all ones for raw data.
     flags : dict
         Per-point status flags.
+    error_floors : dict
+        The site's own error floors, used by :meth:`apply_error_floor` when
+        none are passed. They start from :data:`DEFAULT_ERROR_FLOORS`; a
+        :class:`Data` sets them to its own floors.
     locations : dict
         ``{'X', 'Y', 'Lat', 'Long', 'elev'}``.
     azimuth, orig_azimuth : float or None
@@ -2706,11 +2800,7 @@ class Site(object):
         self.static_multiplier = 1
         self.minimum_error = 0.000005
         self.use_independent_errors = False
-        self.error_floors = {'Off-Diagonal Impedance': 0.03,
-                             'Diagonal Impedance': 0.03,
-                             'Tipper': 0.000003,
-                             'Rho': 0.03,
-                             'Phase': 0.02}
+        self.error_floors = dict(DEFAULT_ERROR_FLOORS)
         self.file_format = file_format
         self.fields = fields
         self.phase_tensors = []
@@ -2987,7 +3077,7 @@ class Site(object):
                     # new_errors = np.abs(self.data[component] * error_floors['Off-Diagonal Impedance'])
             elif component.startswith('T'):
                 const_error = np.abs(np.ones(self.data[component].shape) * error_floors['Tipper'])
-                perc_error = self.data[component] * error_floors['Tipper']
+                perc_error = np.abs(self.data[component]) * error_floors['Tipper']
                 # new_errors = np.abs(np.ones(self.data[component].shape) * error_floors['Tipper'])
                 new_errors = np.maximum(const_error, perc_error)
             elif 'rho' in component.lower():
@@ -2996,6 +3086,54 @@ class Site(object):
             new_errors[new_errors < self.minimum_error] = self.minimum_error
             returned_errors[component] = utils.truncate(new_errors)
         return returned_errors
+
+    def _error_floor_ratios(self):
+        """The smallest error relative to its floor, per floor group.
+
+        The inverse of :meth:`calculate_error_floor`: for each point, the
+        floor value that would give its error (``errors * errmap``). The
+        smallest over the site is the largest floor that leaves all of its
+        errors as they are. Points flagged for removal are left out, and the
+        diagonal impedance is taken relative to the datum itself. Used by
+        :meth:`Data.estimate_error_floors`.
+
+        Returns
+        -------
+        dict
+            ``{group: float}`` for the groups the site has errors for.
+        """
+        ratios = {}
+        for comp in self.components:
+            errors = np.abs(np.asarray(self.errors[comp], dtype=float) *
+                            np.asarray(self.errmap[comp], dtype=float))
+            data = np.asarray(self.data[comp], dtype=float)
+            lower = comp.lower()
+            with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+                # The same order of tests as calculate_error_floor
+                if 'log10' in comp:
+                    group, ratio = 'Rho', 10 ** errors - 1
+                elif 'phase' in lower or 'phs' in lower:
+                    group, ratio = 'Phase', errors / 100
+                elif 'pt' in lower:
+                    group, ratio = 'Phase', np.rad2deg(np.arctan(errors)) / 100
+                elif comp.startswith('Z'):
+                    if 'XX' in comp or 'YY' in comp:
+                        group, ratio = 'Diagonal Impedance', errors / np.abs(data)
+                    else:
+                        z = np.abs(self.data[comp[:-1] + 'R'] + 1j * self.data[comp[:-1] + 'I'])
+                        group, ratio = 'Off-Diagonal Impedance', errors / z
+                elif comp.startswith('T'):
+                    group, ratio = 'Tipper', errors / np.maximum(1, np.abs(data))
+                elif 'rho' in lower:
+                    group, ratio = 'Rho', errors / np.abs(data)
+                else:
+                    continue
+            used = ((np.asarray(self.used_error[comp]) != self.REMOVE_FLAG) &
+                    (np.asarray(self.errors[comp]) != self.REMOVE_FLAG) &
+                    (errors > 0) & np.isfinite(ratio))
+            if np.any(used):
+                ratios[group] = min(ratios.get(group, np.inf), float(np.min(ratio[used])))
+        return ratios
 
     def reset_errors(self, error_floor=None, components=None):
         """Set ``errors``, ``used_error`` and ``errmap`` back to the error floor.

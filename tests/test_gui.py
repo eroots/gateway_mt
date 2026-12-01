@@ -561,6 +561,26 @@ def test_data_plot_use_raw_errors_is_repeatable(data_plot):
         np.testing.assert_allclose(errors, first[key], err_msg=str(key))
 
 
+def _floor_table(data_plot):
+    table = data_plot.errorFloorTable
+    return {table.verticalHeaderItem(r).text(): table.item(r, 0).text() for r in range(table.rowCount())}
+
+
+def test_data_plot_floor_table_shows_the_files_floors(data_plot):
+    table = _floor_table(data_plot)
+    assert table['Off-Diagonal Impedance'] == '0.03' and table['Tipper'] == '0.02'
+
+
+def test_data_plot_filling_the_floor_table_does_not_apply_it(data_plot):
+    # Only an edit applies the floors; e.g. switching datasets refills the table
+    data = data_plot.dataset.data
+    before = data.sites['SYN001'].used_error['TZXR'].copy()
+    data.error_floors['Tipper'] = 0.5
+    data_plot.update_error_floor_table()
+    assert _floor_table(data_plot)['Tipper'] == '0.5'
+    np.testing.assert_array_equal(data.sites['SYN001'].used_error['TZXR'], before)
+
+
 def test_data_plot_use_raw_errors_needs_raw_data(no_dialogs):
     import gateway_mt.DataGUI.data_plot as dp
     with quiet():

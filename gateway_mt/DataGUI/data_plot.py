@@ -1134,6 +1134,8 @@ class DataMain(QMainWindow, Ui_MainWindow):
     def update_error_floor_table(self):
         """Build the 5-row error-floor table (diagonal / off-diagonal
         impedance, tipper, rho, phase) from ``data.error_floors``."""
+        # Filling the table is not an edit, so it mustn't re-apply the floors
+        self.errorFloorTable.blockSignals(True)
         self.errorFloorTable.setSizeAdjustPolicy(QtWidgets.QAbstractScrollArea.AdjustToContents)
         horizontal_headers = ['Error Floor']
         vertical_headers = ['Diagonal Impedance', 'Off-Diagonal Impedance', 'Tipper', 'Rho', 'Phase']
@@ -1155,6 +1157,7 @@ class DataMain(QMainWindow, Ui_MainWindow):
                                                                        QtWidgets.QHeaderView.ResizeToContents)
         self.errorFloorTable.resizeColumnsToContents()
         self.errorFloorTable.resizeRowsToContents()
+        self.errorFloorTable.blockSignals(False)
 
     def update_comp_table(self):
         """Populate the component table from the dataset's available
@@ -1897,6 +1900,7 @@ class DataMain(QMainWindow, Ui_MainWindow):
         self.sort_sites()
         self.rmSitesList.clear()
         self.rmSitesList.addItems(list(self.dataset.removed_sites))
+        self.update_error_floor_table()
         self.update_error_tree()
         # Call if using different sites, otherwise just plot the new data
         if shift_sites:

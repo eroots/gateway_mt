@@ -268,7 +268,7 @@ Both tables have an additional column for the 'total misfit' across each row. Fo
 
 The right hand table also contains an additional row at the top that gives the total misfit across all periods and sites for each column. As such, the top left entry of the right table gives the total misfit of the inversion.
 
-Note, the RMS misfits in this table may differ slightly from what logged by ModEM as gateway_mt always applies an error floor to any data read in. As ModEM does not explicitly use (or store) an applied error floor, the hard-coded error floors of gateway_mt may differ from those used in the inversion. As a result, if you used a lower error floor than those coded into gateway_mt, the misfits shown in this table will be lower.
+Data read from a file keeps its errors as they are (the floor values start from those the errors were set with; see `Error Manipulations`_), so the misfits in this table use the same errors as the inversion. The exception is WSINV3DMT files, which hold the errors before the floor: they are read with the default floors (see :ref:`Error Floors`), which may differ from those used in the inversion.
 
 .. _Error Multipliers:
 
@@ -324,7 +324,9 @@ The distance between the data points and the smooth curve is then calculated, an
 
 The result of this process is that data that is already nearly smoothly varying have relatively low errors, while outliers jittery data will have higher error.
 
-The 'Reset to Error Floor' button simply resets all errors to the error floor. Floor values are given for each set of components in the table to the right of the 'Error Manipulations' groupbox.
+The 'Reset to Error Floor' button simply resets all errors to the error floor. Floor values are given for each set of components in the table to the right of the 'Error Manipulations' groupbox. Editing a value in the table applies all of the floors in it.
+
+When a dataset is opened, the floor values are those its data file's errors were set with: for each set of components, the largest floor that leaves every error as it is. Floors are usually whole percents, so a value within 0.1% of one (e.g., 0.02, 0.03, 0.05) is taken as that floor, and anything else is rounded down to one. The diagonal impedance floor usually can't be told apart, as the off-diagonal floor sets the diagonal errors too; it is shown as the off-diagonal value unless the diagonal errors point to a floor of their own. A dataset with only a :ref:`List File`, and WSINV3DMT files (which hold the errors before the floor), start from the default floors (see :ref:`Error Floors`).
 
 The 'Use Raw Errors' button resets all errors to those of the raw data (from the nearest raw period), raised to the error floor wherever they are smaller, and resets the `Error Multipliers`_ to 1. Data flagged for removal stays flagged. The raw errors become the base errors, so later changes to the floor values are applied on top of them. The button needs a :ref:`List File` in the dataset, and the data and raw data must be rotated to the same azimuth. Components the raw data has no errors for (e.g., phase tensor, or tipper at a station without it) are left as they were.
 Note that resetting the multipliers also removes the larger errors given to dummy data; 'Reset Dummy Errors' (see `Dummy Data`_) puts them back.
