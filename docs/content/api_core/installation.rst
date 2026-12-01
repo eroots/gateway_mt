@@ -28,7 +28,7 @@ The tested route uses Anaconda (or Miniconda):
 
 To install a particular release instead of the latest code, add its tag::
 
-	pip install git+https://github.com/eroots/gateway_mt.git@v0.20.1
+	pip install git+https://github.com/eroots/gateway_mt.git@v0.21.0
 
 If you intend to modify the code, clone the repository and install it in
 editable mode instead::

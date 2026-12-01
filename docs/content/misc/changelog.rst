@@ -1,7 +1,7 @@
 Change Log
 ==========
 
-* Unreleased
+* 01/12/26 (version 0.21.0)
 
   * :ref:`Data Plot`: a 'Use Raw Errors' button (Error Manipulations tab) resets the errors to the raw data errors, raised to the error floor where they are smaller, with the error multipliers reset to 1 (Dataset.reset_to_raw_errors).
 
